@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// Utility class for responsive sizing
@@ -8,6 +9,12 @@ class Responsive {
     final scaled = size.sp;
     // Get screen width
     final screenWidth = 1.sw;
+
+    // For web, use more conservative scaling
+    if (kIsWeb) {
+      // Constrain font sizes on web to prevent them from being too large
+      return size.clamp(10.0, 32.0);
+    }
 
     // For very small screens (< 320px), reduce font size
     if (screenWidth < 320) {
@@ -30,6 +37,11 @@ class Responsive {
     final scaled = width.w;
     final screenWidth = 1.sw;
 
+    // For web, use fixed values to prevent scaling issues
+    if (kIsWeb) {
+      return width.clamp(4.0, 48.0);
+    }
+
     // Reduce spacing on very small screens
     if (screenWidth < 320) {
       return scaled * 0.8;
@@ -43,6 +55,11 @@ class Responsive {
   static double height(double height) {
     final scaled = height.h;
     final screenHeight = 1.sh;
+
+    // For web, use fixed values to prevent scaling issues
+    if (kIsWeb) {
+      return height.clamp(4.0, 80.0);
+    }
 
     // Reduce spacing on very small screens
     if (screenHeight < 640) {
@@ -58,6 +75,11 @@ class Responsive {
     final scaled = size.sp;
     final screenWidth = 1.sw;
 
+    // For web, use fixed values
+    if (kIsWeb) {
+      return size.clamp(12.0, 32.0);
+    }
+
     if (screenWidth < 320) {
       return scaled * 0.85;
     } else if (screenWidth < 360) {
@@ -70,6 +92,11 @@ class Responsive {
   static double radius(double radius) {
     final scaled = radius.r;
     final screenWidth = 1.sw;
+
+    // For web, use fixed values
+    if (kIsWeb) {
+      return radius.clamp(4.0, 24.0);
+    }
 
     if (screenWidth < 320) {
       return scaled * 0.85;

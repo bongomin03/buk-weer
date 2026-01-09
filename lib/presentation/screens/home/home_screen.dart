@@ -89,26 +89,39 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               titlePadding:
                   EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
               expandedTitleScale: 1.2,
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Library',
-                    style: textTheme.displaySmall?.copyWith(
-                      fontSize: 22.sp,
-                      color: AppTheme.textPrimary(isDark),
+              title: LayoutBuilder(
+                builder: (context, constraints) {
+                  return FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Library',
+                            style: textTheme.displaySmall?.copyWith(
+                              fontSize: 22.sp,
+                              color: AppTheme.textPrimary(isDark),
+                            ),
+                          ),
+                          SizedBox(height: 2.h),
+                          Text(
+                            'Discover hymns',
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontSize: 12.sp,
+                              color: AppTheme.textSecondary(isDark),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 2.h),
-                  Text(
-                    'Discover hymns',
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontSize: 12.sp,
-                      color: AppTheme.textSecondary(isDark),
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
               background: Container(
                 decoration: BoxDecoration(

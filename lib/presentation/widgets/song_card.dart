@@ -144,6 +144,7 @@ class _SongCardState extends State<SongCard> {
     required String text,
   }) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
           icon,
@@ -151,7 +152,7 @@ class _SongCardState extends State<SongCard> {
           color: AppTheme.textSecondary(isDark),
         ),
         SizedBox(width: 6.w),
-        Expanded(
+        Flexible(
           child: Text(
             text,
             style: textTheme.bodySmall?.copyWith(

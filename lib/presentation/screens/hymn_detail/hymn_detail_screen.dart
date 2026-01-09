@@ -65,12 +65,12 @@ class _HymnDetailScreenState extends State<HymnDetailScreen> {
       body: Stack(
         children: [
           // Subtle Top Gradient
-          RepaintBoundary(
-            child: Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 200.h,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 200.h,
+            child: RepaintBoundary(
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

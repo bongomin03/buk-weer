@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/di/dependency_injection.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/responsive_utils.dart';
 import 'firebase_options.dart';
 import 'presentation/blocs/theme_bloc/theme_bloc.dart';
 import 'presentation/blocs/theme_bloc/theme_event.dart';
@@ -90,9 +91,10 @@ class _BukWeerAppState extends State<BukWeerApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ScreenUtilInit(
-      designSize: const Size(375, 812), // iPhone X base size
+      designSize: ResponsiveUtils.getDesignSize(),
       minTextAdapt: true,
       ensureScreenSize: true,
+      splitScreenMode: true,
       builder: (context, child) {
         return MultiBlocProvider(
           providers: [
