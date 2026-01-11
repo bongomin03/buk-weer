@@ -1,5 +1,9 @@
-// ✅ Migrated to new AppTheme system
-import 'dart:ui'; // Required for Glassmorphism
+// 🎯 Premium Main Navigation - Refined Editorial Design System
+import 'dart:ui';
+import 'package:buk_weer/presentation/screens/favorites/favorites_screen.dart';
+import 'package:buk_weer/presentation/screens/home/home_screen.dart';
+import 'package:buk_weer/presentation/screens/settings/settings_screen.dart';
+import 'package:buk_weer/presentation/screens/admin/admin_panel_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,10 +12,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/services/auth_services.dart';
 import '../../../core/theme/app_theme.dart';
-import '../admin/admin_panel_screen.dart';
-import '../favorites/favorites_screen.dart';
-import '../home/home_screen.dart';
-import '../settings/settings_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -20,13 +20,13 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen> with TickerProviderStateMixin {
   int _currentIndex = 0;
   final AuthService _authService = AuthService();
   User? _currentUser;
   bool _isAdmin = false;
+  late AnimationController _dockAnimController;
 
-  // Cache screens
   final List<Widget> _screens = const [
     HomeScreen(),
     FavoritesScreen(),
@@ -36,6 +36,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    _dockAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..forward();
     _setupAuthListener();
   }
 
@@ -53,357 +57,398 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Future<void> _checkAdminStatus() async {
     if (_currentUser != null) {
       final isAdmin = await _authService.isAdmin();
-      if (mounted) {
-        setState(() => _isAdmin = isAdmin);
-      }
+      if (mounted) setState(() => _isAdmin = isAdmin);
     } else {
-      if (mounted) {
-        setState(() => _isAdmin = false);
-      }
+      if (mounted) setState(() => _isAdmin = false);
     }
   }
 
   @override
+  void dispose() {
+    _dockAnimController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // 1. Theme Detection
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return PopScope(
-      canPop: _currentIndex == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _currentIndex != 0) {
-          setState(() => _currentIndex = 0);
-        }
-      },
-      child: Scaffold(
-        backgroundColor: AppTheme.background(isDark),
-        extendBody: true, // Allows content to flow behind the glass dock
-        resizeToAvoidBottomInset: false,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            // Desktop/Tablet Breakpoint
-            if (constraints.maxWidth >= 768) {
-              return _buildDesktopLayout(context, isDark);
-            } else {
-              return _buildMobileLayout(context, isDark);
-            }
-          },
-        ),
+    return Scaffold(
+      backgroundColor: AppTheme.background(isDark),
+      // Only extend body on mobile to allow content behind the glass dock
+      extendBody: MediaQuery.of(context).size.width < 768,
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 768) {
+            return _buildDesktopLayout(context, isDark);
+          } else {
+            return _buildMobileLayout(context, isDark);
+          }
+        },
       ),
     );
   }
 
-  // ───────────────────────────── MOBILE LAYOUT ─────────────────────────────
+  // ═══════════════════════ MOBILE LAYOUT ═══════════════════════
 
   Widget _buildMobileLayout(BuildContext context, bool isDark) {
     return Stack(
-      fit: StackFit.expand,
       children: [
-        // 1. Main Content
+        // Screens
         IndexedStack(
           index: _currentIndex,
           children: _screens,
         ),
-
-        // 3. The "Island" Dock
-        Positioned(
-          left: 32.w,
-          right: 32.w,
-          bottom: 32.h,
-          child: RepaintBoundary(
-            child: _buildGlassDock(isDark),
+        
+        // Premium Floating Dock (Aligned with SafeArea)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(
+            minimum: const EdgeInsets.only(bottom: 16),
+            child: _buildFloatingDock(isDark),
           ),
-        ).animate().slideY(
-              begin: 1.2,
-              end: 0,
-              duration: 800.ms,
-              curve: Curves.easeOutQuart,
-            ),
+        ),
       ],
     );
   }
 
-  Widget _buildGlassDock(bool isDark) {
-    // Dock visual logic
-    // Light Mode: White Frost
-    // Dark Mode: Dark Grey Frost (Semantic Card color)
-    final dockColor = AppTheme.secondaryBg(isDark).withOpacity(0.85);
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(40), // Fully rounded capsule
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-            sigmaX: 20, sigmaY: 20), // Heavier blur for "Frosted" look
-        child: Container(
-          height: 72.h,
-          padding: EdgeInsets.symmetric(horizontal: 8.w),
-          decoration: BoxDecoration(
-            color: dockColor,
-            borderRadius: BorderRadius.circular(40),
-            border: Border.all(
-              color: AppTheme.separator(isDark),
-            ),
-            // Custom shadow for the floating dock (stronger than cards)
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.3 : 0.1),
-                blurRadius: 30,
-                offset: const Offset(0, 10),
-                spreadRadius: -2,
-              ),
-            ],
+  Widget _buildFloatingDock(bool isDark) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 320), // Tighter constraint for "Island" look
+      margin: EdgeInsets.symmetric(horizontal: 24.w),
+      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 6.h),
+      decoration: BoxDecoration(
+        // Slightly more opaque for better contrast against busy backgrounds
+        color: (isDark ? const Color(0xFF1C1C1C) : Colors.white).withOpacity(0.85),
+        borderRadius: BorderRadius.circular(40), // More rounded (Pill shape)
+        border: Border.all(
+          color: AppTheme.separator(isDark).withOpacity(0.2),
+          width: 0.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.4 : 0.1),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+            spreadRadius: -2,
           ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(40),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildDockItem(
-                isDark,
-                0,
-                Icons.library_music_rounded,
-                Icons.library_music_outlined,
-              ),
-              _buildDockItem(
-                isDark,
-                1,
-                Icons.favorite_rounded,
-                Icons.favorite_border_rounded,
-                hasBadge: true,
-              ),
-              _buildDockItem(
-                isDark,
-                2,
-                Icons.settings_rounded,
-                Icons.settings_outlined,
-              ),
+              _buildDockItem(0, Icons.book_outlined, Icons.book_rounded, 'Library', isDark),
+              _buildDockItem(1, Icons.favorite_border_rounded, Icons.favorite_rounded, 'Saved', isDark),
+              _buildDockItem(2, Icons.settings_outlined, Icons.settings_rounded, 'Settings', isDark),
             ],
+          ),
+        ),
+      ),
+    ).animate(onPlay: (controller) => controller.forward())
+      .fadeIn(duration: 500.ms, delay: 200.ms)
+      .slideY(begin: 0.5, end: 0, curve: Curves.easeOutBack);
+  }
+
+  Widget _buildDockItem(
+    int index,
+    IconData inactiveIcon,
+    IconData activeIcon,
+    String label,
+    bool isDark,
+  ) {
+    final isSelected = _currentIndex == index;
+    
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick(); // lighter feedback
+            setState(() => _currentIndex = index);
+          },
+          borderRadius: BorderRadius.circular(32),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.symmetric(vertical: 12.h),
+            decoration: BoxDecoration(
+              // Active Indicator: Subtle background pill
+              color: isSelected
+                  ? AppTheme.primary(isDark).withOpacity(0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(32),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Icon with subtle scale animation
+                AnimatedScale(
+                  scale: isSelected ? 1.1 : 1.0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    isSelected ? activeIcon : inactiveIcon,
+                    color: isSelected
+                        ? AppTheme.primary(isDark)
+                        : AppTheme.textSecondary(isDark).withOpacity(0.6),
+                    size: 24,
+                  ),
+                ),
+                // Removed Text label for cleaner "Island" look, 
+                // OR keep it but make it conditional/smaller. 
+                // Currently kept but polished:
+                if (isSelected) ...[
+                   SizedBox(height: 4.h),
+                   Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'SF Pro Text',
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primary(isDark),
+                    ),
+                  ).animate().fadeIn(duration: 200.ms),
+                ]
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildDockItem(
-      bool isDark, int index, IconData activeIcon, IconData inactiveIcon,
-      {bool hasBadge = false}) {
-    final isSelected = _currentIndex == index;
-    final activeColor = AppTheme.primary(isDark);
+  // ═══════════════════════ DESKTOP LAYOUT ═══════════════════════
 
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (_currentIndex != index) {
-            setState(() => _currentIndex = index);
-            HapticFeedback.lightImpact();
-          }
-        },
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          color: Colors.transparent, // Hitbox expansion
+  Widget _buildDesktopLayout(BuildContext context, bool isDark) {
+    final backgroundColor = isDark ? const Color(0xFF0F0F0F) : const Color(0xFFFAF8F5);
+    final sidebarColor = isDark ? const Color(0xFF1A1A1A) : const Color(0xFFFFFFFE);
+
+    return Row(
+      children: [
+        Container(
+          width: 280,
+          decoration: BoxDecoration(
+            color: sidebarColor,
+            border: Border(
+              right: BorderSide(
+                color: AppTheme.separator(isDark).withOpacity(0.3),
+                width: 0.5,
+              ),
+            ),
+          ),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedContainer(
-                    duration: 300.ms,
-                    curve: Curves.easeOutCubic,
-                    padding: EdgeInsets.all(12.w),
-                    decoration: BoxDecoration(
-                      // Subtle tint behind active icon
-                      color: isSelected
-                          ? activeColor.withOpacity(0.1)
-                          : Colors.transparent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isSelected ? activeIcon : inactiveIcon,
-                      size: 24.sp,
-                      color: isSelected
-                          ? activeColor
-                          : AppTheme.textSecondary(isDark).withOpacity(0.6),
-                    ),
+              // Fixed Header
+              _buildDesktopHeader(isDark),
+
+              // Scrollable Navigation Area (Prevents overflow on short screens)
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildNavSection('Library', [
+                        _buildDesktopNavItem(0, 'Hymnal', Icons.book_outlined, Icons.book_rounded, isDark),
+                        _buildDesktopNavItem(1, 'Collection', Icons.favorite_border_rounded, Icons.favorite_rounded, isDark),
+                      ], isDark, delay: 300),
+
+                      const SizedBox(height: 24),
+
+                      _buildNavSection('Account', [
+                        _buildDesktopNavItem(2, 'Settings', Icons.settings_outlined, Icons.settings_rounded, isDark),
+                      ], isDark, delay: 400),
+                    ],
                   ),
-                  if (hasBadge && index == 1) // Logic for Favorites Badge
-                    Positioned(
-                      top: 10.h,
-                      right: 10.w,
-                      child: Container(
-                        width: 8.w,
-                        height: 8.w,
-                        decoration: BoxDecoration(
-                          color: AppTheme.accent(
-                              isDark), // Use Semantic Accent (Berry/Purple)
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppTheme.secondaryBg(
-                                isDark), // Matches dock background
-                            width: 1.5,
-                          ),
-                        ),
+                ),
+              ),
+
+              // Fixed Footer area
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_isAdmin) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: 16),
+                    _buildDesktopAdminItem(isDark),
+                    const SizedBox(height: 16),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                    child: Text(
+                      'Version 2.4.0',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro Text',
+                        fontSize: 11,
+                        color: AppTheme.textTertiary(isDark),
                       ),
                     ),
+                  ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
 
-  // ───────────────────────────── DESKTOP LAYOUT ─────────────────────────────
-
-  Widget _buildDesktopLayout(BuildContext context, bool isDark) {
-    return Row(
-      children: [
-        // 1. Sidebar (Acrylic Rail)
-        RepaintBoundary(
+        // Content Area
+        Expanded(
           child: Container(
-            width: 280.w,
-            decoration: BoxDecoration(
-              // Use semantic card color for sidebar
-              color: AppTheme.surface(isDark),
-              border: Border(
-                right: BorderSide(
-                  color: AppTheme.separator(isDark),
-                ),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header
-                Padding(
-                  padding: EdgeInsets.fromLTRB(28.w, 40.h, 28.w, 32.h),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(8.w),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary(isDark),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.auto_stories_rounded,
-                            color: Colors.white, size: 20.sp),
-                      ),
-                      SizedBox(width: 12.w),
-                      Text(
-                        'Buk Weer',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(
-                              fontSize: 20.sp,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimary(isDark),
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Navigation Items
-                _buildDesktopRailItem(
-                    isDark, 0, 'Library', Icons.library_music_rounded),
-                _buildDesktopRailItem(
-                    isDark, 1, 'Favorites', Icons.favorite_rounded,
-                    hasBadge: true),
-                _buildDesktopRailItem(
-                    isDark, 2, 'Settings', Icons.settings_rounded),
-
-                const Spacer(),
-
-                // Admin Tool - Only visible for admins
-                if (_isAdmin)
-                  _buildDesktopRailItem(isDark, 99, 'Admin Panel',
-                      Icons.admin_panel_settings_outlined,
-                      isAction: true,
-                      onTapOverride: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const AdminPanelScreen()))),
-
-                Padding(
-                  padding: EdgeInsets.all(28.w),
-                  child: Text(
-                    'Version 2.4.0',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color:
-                              AppTheme.textSecondary(isDark).withOpacity(0.5),
-                        ),
-                  ),
-                ),
-              ],
+            color: backgroundColor,
+            child: IndexedStack(
+              index: _currentIndex,
+              children: _screens,
             ),
           ),
-        ),
-
-        // 2. Content
-        Expanded(
-          child: _screens[_currentIndex],
         ),
       ],
     );
   }
 
-  Widget _buildDesktopRailItem(
-      bool isDark, int index, String label, IconData icon,
-      {bool hasBadge = false,
-      bool isAction = false,
-      VoidCallback? onTapOverride}) {
+  Widget _buildDesktopHeader(bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 32, 32, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Buk Weer',
+            style: TextStyle(
+              fontFamily: 'Georgia',
+              fontSize: 28,
+              fontWeight: FontWeight.w400,
+              color: AppTheme.textPrimary(isDark),
+              letterSpacing: -0.8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Digital Hymnal',
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              fontSize: 13,
+              color: AppTheme.textSecondary(isDark),
+              letterSpacing: 0.2,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Divider(color: AppTheme.separator(isDark).withOpacity(0.3), height: 1),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavSection(String title, List<Widget> items, bool isDark, {int delay = 0}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 8),
+          child: Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textTertiary(isDark),
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+        ...items,
+      ],
+    ).animate().fadeIn(duration: 600.ms, delay: delay.ms).slideX(begin: -0.1, end: 0);
+  }
+
+  Widget _buildDesktopNavItem(int index, String label, IconData inactiveIcon, IconData activeIcon, bool isDark) {
     final isSelected = _currentIndex == index;
-    final primaryColor = AppTheme.primary(isDark);
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTapOverride ?? () => setState(() => _currentIndex = index),
+          onTap: () {
+            // No haptic on desktop usually, but ok to keep if web/tablet
+            setState(() => _currentIndex = index);
+          },
           borderRadius: BorderRadius.circular(12),
-          hoverColor: primaryColor.withOpacity(0.05),
+          hoverColor: AppTheme.primary(isDark).withOpacity(0.04), // Added subtle hover
           child: AnimatedContainer(
-            duration: 200.ms,
-            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: isSelected
-                  ? primaryColor.withOpacity(0.1)
+                  ? AppTheme.primary(isDark).withOpacity(0.1)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
                 Icon(
-                  icon,
-                  size: 20.sp,
-                  color: isSelected
-                      ? primaryColor
-                      : AppTheme.textSecondary(isDark),
+                  isSelected ? activeIcon : inactiveIcon,
+                  size: 20,
+                  color: isSelected ? AppTheme.primary(isDark) : AppTheme.textSecondary(isDark),
                 ),
-                SizedBox(width: 14.w),
+                const SizedBox(width: 14),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'SF Pro Text',
+                    fontSize: 15,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected ? AppTheme.primary(isDark) : AppTheme.textPrimary(isDark),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ... _buildDesktopAdminItem remains mostly the same, just ensure it fits in the column ...
+    Widget _buildDesktopAdminItem(bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPanelScreen()));
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppTheme.accent(isDark).withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppTheme.accent(isDark).withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.shield_outlined, size: 20, color: AppTheme.accent(isDark)),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontSize: 14.sp,
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.w500,
-                          color: isSelected
-                              ? primaryColor
-                              : AppTheme.textSecondary(isDark),
-                        ),
-                  ),
-                ),
-                if (hasBadge)
-                  Container(
-                    width: 6.w,
-                    height: 6.w,
-                    decoration: BoxDecoration(
-                      color: AppTheme.accent(isDark), // Use Berry/Purple
-                      shape: BoxShape.circle,
+                    'Admin Panel',
+                    style: TextStyle(
+                      fontFamily: 'SF Pro Text',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.accent(isDark),
                     ),
                   ),
+                ),
               ],
             ),
           ),

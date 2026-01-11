@@ -1,7 +1,6 @@
-// ✅ Migrated to new AppTheme system
+// 🎯 Premium Song Card - Refined Editorial Design
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -14,14 +13,12 @@ class SongCard extends StatefulWidget {
     required this.onTap,
     this.onFavoriteTap,
     this.showFavoriteButton = true,
-    this.showAuthor = true,
   });
 
   final Hymn hymn;
   final VoidCallback onTap;
   final VoidCallback? onFavoriteTap;
   final bool showFavoriteButton;
-  final bool showAuthor;
 
   @override
   State<SongCard> createState() => _SongCardState();
@@ -29,86 +26,106 @@ class SongCard extends StatefulWidget {
 
 class _SongCardState extends State<SongCard> {
   bool _isPressed = false;
+  bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textTheme = Theme.of(context).textTheme;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        HapticFeedback.lightImpact();
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedScale(
-        scale: _isPressed ? 0.98 : 1.0,
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          padding: EdgeInsets.all(16.w),
+    // Use specific surface colors for better contrast
+    final cardColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTapCancel: () => setState(() => _isPressed = false),
+        onTap: () {
+           HapticFeedback.lightImpact();
+           widget.onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.identity()
+            ..scale(_isPressed ? 0.98 : (_isHovered ? 1.01 : 1.0)),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
           decoration: BoxDecoration(
-            color: AppTheme.surface(isDark),
-            borderRadius: BorderRadius.circular(16.r),
-            border: Border.all(
-              color: AppTheme.separator(isDark),
-              width: 0.5,
-            ),
-            boxShadow: AppTheme.elevationLow(isDark),
+            color: cardColor,
+            borderRadius: BorderRadius.circular(16),
+            // Only show shadow when interacting (cleaner default state)
+            boxShadow: (_isHovered || _isPressed) ? [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+                blurRadius: 15,
+                offset: const Offset(0, 4),
+              )
+            ] : [
+               // Subtle definition shadow for default state
+               BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.1 : 0.03),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              )
+            ],
+            // Removed permanent border for a cleaner "surface" look
+            border: isDark ? Border.all(color: Colors.white.withOpacity(0.05)) : null,
           ),
           child: Row(
             children: [
-              _buildNumberIndicator(isDark, textTheme),
+              // Premium Number Badge
+              _buildNumberBadge(isDark),
               SizedBox(width: 16.w),
 
-              // Hymn Info
+              // Content
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       widget.hymn.title,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16.sp,
-                        height: 1.2,
-                        color: AppTheme.textPrimary(isDark),
-                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.textPrimary(isDark),
+                        letterSpacing: -0.2,
+                      ),
                     ),
                     SizedBox(height: 4.h),
-                    if (widget.showAuthor) ...[
-                      _buildMetaRow(
-                        isDark: isDark,
-                        textTheme: textTheme,
-                        icon: Icons.person_outline_rounded,
-                        text: widget.hymn.author.isEmpty
-                            ? 'Traditional'
-                            : widget.hymn.author,
+                    Text(
+                      widget.hymn.author.isNotEmpty ? widget.hymn.author : 'Traditional',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: 'SF Pro Text',
+                        fontSize: 13.sp,
+                        color: AppTheme.textSecondary(isDark),
+                        letterSpacing: 0,
                       ),
-                    ] else ...[
-                      _buildMetaRow(
-                        isDark: isDark,
-                        textTheme: textTheme,
-                        icon: Icons.short_text_rounded,
-                        text: (widget.hymn.subtitle?.isNotEmpty ?? false)
-                            ? widget.hymn.subtitle!
-                            : 'Hymn #${widget.hymn.number}',
-                      ),
-                    ]
+                    ),
                   ],
                 ),
               ),
 
               // Favorite Action
-              if (widget.showFavoriteButton) ...[
-                SizedBox(width: 12.w),
-                _buildFavoriteButton(isDark),
-              ],
+              if (widget.showFavoriteButton)
+                IconButton(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    widget.onFavoriteTap?.call();
+                  },
+                  icon: Icon(
+                    widget.hymn.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    color: widget.hymn.isFavorite 
+                        ? AppTheme.accent(isDark) 
+                        : AppTheme.textSecondary(isDark).withOpacity(0.3),
+                    size: 20,
+                  ),
+                ),
             ],
           ),
         ),
@@ -116,80 +133,24 @@ class _SongCardState extends State<SongCard> {
     );
   }
 
-  Widget _buildNumberIndicator(bool isDark, TextTheme textTheme) {
+  Widget _buildNumberBadge(bool isDark) {
     return Container(
-      width: 48.w,
-      height: 48.w,
+      width: 44.w,
+      height: 44.w,
       decoration: BoxDecoration(
-        color: AppTheme.primary(isDark).withOpacity(isDark ? 0.15 : 0.1),
-        borderRadius: BorderRadius.circular(14.r),
+        // Soft filled background (Squircle)
+        color: AppTheme.primary(isDark).withOpacity(isDark ? 0.15 : 0.08),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: Center(
-        child: Text(
-          widget.hymn.number.toString(),
-          style: textTheme.titleMedium?.copyWith(
-            color: AppTheme.primary(isDark),
-            fontWeight: FontWeight.w700,
-            fontSize: 15.sp,
-          ),
+      alignment: Alignment.center,
+      child: Text(
+        '${widget.hymn.number}',
+        style: TextStyle(
+          fontFamily: 'SF Pro Text', // Changed to sans-serif for numbers (cleaner)
+          color: AppTheme.primary(isDark),
+          fontWeight: FontWeight.w700,
+          fontSize: 15.sp,
         ),
-      ),
-    );
-  }
-
-  Widget _buildMetaRow({
-    required bool isDark,
-    required TextTheme textTheme,
-    required IconData icon,
-    required String text,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 14.sp,
-          color: AppTheme.textSecondary(isDark),
-        ),
-        SizedBox(width: 6.w),
-        Flexible(
-          child: Text(
-            text,
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 13.sp,
-              color: AppTheme.textSecondary(isDark),
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFavoriteButton(bool isDark) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        widget.onFavoriteTap?.call();
-      },
-      child: Container(
-        padding: EdgeInsets.all(8.w),
-        color: Colors.transparent,
-        child: widget.hymn.isFavorite
-            ? Icon(
-                Icons.favorite_rounded,
-                color: AppTheme.accent(isDark),
-                size: 22.sp,
-              )
-                .animate()
-                .scale(duration: 200.ms, curve: Curves.easeOutBack)
-                .fadeIn()
-            : Icon(
-                Icons.favorite_border_rounded,
-                color: AppTheme.textSecondary(isDark).withOpacity(0.5),
-                size: 22.sp,
-              ),
       ),
     );
   }

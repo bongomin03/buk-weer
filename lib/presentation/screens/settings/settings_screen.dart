@@ -1,3 +1,4 @@
+// 🎯 Premium Settings Screen - Editorial Design
 import 'dart:ui';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/services/auth_services.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../blocs/theme_bloc/theme_bloc.dart';
 import '../../blocs/theme_bloc/theme_event.dart';
 import '../../blocs/theme_bloc/theme_state.dart';
@@ -21,19 +23,24 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with TickerProviderStateMixin {
   final AuthService _authService = AuthService();
   User? _currentUser;
   bool _isAdmin = false;
-
-  // Settings Local State
-  double _textSize = 18;
+  double _textSize = 20;
   bool _keepScreenAwake = true;
   bool _autoScroll = false;
+  late AnimationController _fadeController;
+
+  bool get _isLargeScreen => MediaQuery.of(context).size.width > 700;
 
   @override
   void initState() {
     super.initState();
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..forward();
     _setupAuthListener();
   }
 
@@ -58,307 +65,480 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
+  void dispose() {
+    _fadeController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colorScheme = Theme.of(context).colorScheme;
+    
+    final backgroundColor = isDark 
+        ? const Color(0xFF0F0F0F)
+        : const Color(0xFFFAF8F5);
 
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF0F1115) : const Color(0xFFF8F9FA),
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          _buildAppBar(context, isDark),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 32.h),
-              child: _buildProfileHero(context, isDark),
-            )
-                .animate()
-                .fadeIn(duration: 600.ms)
-                .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
-          ),
-          _buildSection(
-            context,
-            isDark,
-            title: 'APPEARANCE',
-            children: [
-              _buildModernThemeSelector(context, isDark),
-            ],
-          ),
-          _buildSection(
-            context,
-            isDark,
-            title: 'READING EXPERIENCE',
-            children: [
-              _buildTextSizeControl(context, isDark),
-              _buildDivider(isDark),
-              _buildCustomSwitchTile(
-                context,
-                isDark,
-                icon: Icons.visibility_outlined,
-                title: 'Keep Screen Awake',
-                description: 'Prevent display from dimming while reading',
-                value: _keepScreenAwake,
-                onChanged: (v) => setState(() => _keepScreenAwake = v),
-              ),
-              _buildDivider(isDark),
-              _buildCustomSwitchTile(
-                context,
-                isDark,
-                icon: Icons.unfold_more_double_rounded,
-                title: 'Auto Scroll Lyrics',
-                description: 'Smoothly follow along with the music',
-                value: _autoScroll,
-                onChanged: (v) => setState(() => _autoScroll = v),
-              ),
-            ],
-          ),
-          _buildSection(
-            context,
-            isDark,
-            title: 'LIBRARY',
-            children: [
-              _buildMenuTile(
-                context,
-                isDark,
-                icon: Icons.favorite_outline_rounded,
-                title: 'Favorites',
-                color: Colors.redAccent,
-                onTap: () {},
-              ),
-              _buildDivider(isDark),
-              _buildMenuTile(
-                context,
-                isDark,
-                icon: Icons.history_rounded,
-                title: 'Recently Viewed',
-                color: Colors.blueAccent,
-                onTap: () {},
-              ),
-              if (_isAdmin) ...[
-                _buildDivider(isDark),
-                _buildMenuTile(
-                  context,
-                  isDark,
-                  icon: Icons.shield_outlined,
-                  title: 'Admin Panel',
-                  subtitle: 'System controls & user management',
-                  color: Colors.amber.shade700,
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const AdminPanelScreen())),
-                ),
-              ]
-            ],
-          ),
-          _buildSection(
-            context,
-            isDark,
-            title: 'ACCOUNT',
-            children: [
-              _buildMenuTile(
-                context,
-                isDark,
-                icon: Icons.help_outline_rounded,
-                title: 'Support Center',
-                onTap: () {},
-              ),
-              _buildDivider(isDark),
-              _buildMenuTile(
-                context,
-                isDark,
-                icon: Icons.info_outline_rounded,
-                title: 'About App',
-                trailing: Text('v2.4.0',
-                    style: TextStyle(color: Colors.grey, fontSize: 13.sp)),
-                onTap: () {},
-              ),
-            ],
-          ),
-          if (_currentUser != null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 40.h),
-                child: _buildSignOutButton(context, isDark),
-              ),
+      backgroundColor: backgroundColor,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 840),
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
-          SliverToBoxAdapter(child: SizedBox(height: 120.h)),
-        ],
+            slivers: [
+              _buildAppBar(context, isDark),
+              _buildProfileSection(context, isDark),
+              _buildAppearanceSection(context, isDark),
+              _buildReadingSection(context, isDark),
+              _buildLibrarySection(context, isDark),
+              _buildAccountSection(context, isDark),
+              if (_currentUser != null) _buildSignOutSection(context, isDark),
+              SliverToBoxAdapter(child: SizedBox(height: _isLargeScreen ? 120 : 100.h)),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  // --- UI COMPONENTS ---
-
+  // Premium App Bar
   Widget _buildAppBar(BuildContext context, bool isDark) {
     return SliverAppBar(
+      key: const ValueKey('settings_app_bar'),
+      expandedHeight: _isLargeScreen ? 140 : 120.h,
       pinned: true,
-      expandedHeight: 100.h,
-      backgroundColor:
-          isDark ? const Color(0xFF0F1115) : const Color(0xFFF8F9FA),
       elevation: 0,
-      centerTitle: false,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
       flexibleSpace: FlexibleSpaceBar(
-        titlePadding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
+        titlePadding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 40 : 28.w,
+          vertical: _isLargeScreen ? 20 : 16.h,
+        ),
+        centerTitle: false,
         title: Text(
           'Settings',
           style: TextStyle(
-            color: isDark ? Colors.white : Colors.black,
-            fontWeight: FontWeight.w800,
-            fontSize: 20.sp,
-            letterSpacing: -0.5,
+            fontFamily: 'Georgia',
+            fontSize: _isLargeScreen ? 32 : 28.sp,
+            fontWeight: FontWeight.w400,
+            color: AppTheme.textPrimary(isDark),
+            letterSpacing: -0.8,
           ),
-        ),
+        ).animate(key: const ValueKey('settings_app_bar_animation'), onPlay: (controller) => controller.forward())
+          .fadeIn(duration: 600.ms, delay: 200.ms)
+          .slideY(begin: -0.1, end: 0, curve: Curves.easeOutCubic),
       ),
     );
   }
 
-  Widget _buildProfileHero(BuildContext context, bool isDark) {
-    final bgColor = isDark ? const Color(0xFF1C1F26) : Colors.white;
-    return GestureDetector(
-      onTap: () {
-        if (_currentUser == null) {
-          Navigator.push(
-              context, MaterialPageRoute(builder: (_) => const AuthScreen()));
-        }
-      },
-      child: Container(
-        padding: EdgeInsets.all(16.w),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(28.r),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.3 : 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            )
-          ],
-          border: Border.all(
-              color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05)),
+  // Premium Profile Card
+  Widget _buildProfileSection(BuildContext context, bool isDark) {
+    final cardColor = isDark ? const Color(0xFF1C1C1C) : Colors.white;
+    
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 40 : 28.w,
+          vertical: _isLargeScreen ? 24 : 20.h,
         ),
-        child: Row(
-          children: [
-            Container(
-              height: 60.w,
-              width: 60.w,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              if (_currentUser == null) {
+                HapticFeedback.lightImpact();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AuthScreen()),
+                );
+              }
+            },
+            borderRadius: BorderRadius.circular(_isLargeScreen ? 20 : 18.r),
+            child: Container(
+              padding: EdgeInsets.all(_isLargeScreen ? 24 : 20.w),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [Colors.blue.shade400, Colors.purple.shade400],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                color: cardColor,
+                borderRadius: BorderRadius.circular(_isLargeScreen ? 20 : 18.r),
+                border: Border.all(
+                  color: AppTheme.separator(isDark).withOpacity(0.4),
+                  width: 1,
                 ),
-                image: _currentUser?.photoURL != null
-                    ? DecorationImage(
-                        image: NetworkImage(_currentUser!.photoURL!),
-                        fit: BoxFit.cover)
-                    : null,
-              ),
-              child: _currentUser?.photoURL == null
-                  ? Icon(Icons.person_rounded, color: Colors.white, size: 30.sp)
-                  : null,
-            ),
-            SizedBox(width: 16.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _currentUser?.displayName ?? 'Sign In',
-                    style: TextStyle(
-                      fontSize: 18.sp,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.black,
-                    ),
-                  ),
-                  Text(
-                    _currentUser?.email ?? 'Access your cloud library',
-                    style: TextStyle(
-                      fontSize: 13.sp,
-                      color:
-                          isDark ? Colors.grey.shade400 : Colors.grey.shade600,
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.3 : 0.06),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                    spreadRadius: -4,
                   ),
                 ],
               ),
+              child: Row(
+                children: [
+                  // Avatar
+                  Container(
+                    width: _isLargeScreen ? 64 : 60.w,
+                    height: _isLargeScreen ? 64 : 60.w,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: _currentUser?.photoURL == null
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                AppTheme.primary(isDark),
+                                AppTheme.accent(isDark),
+                              ],
+                            )
+                          : null,
+                      image: _currentUser?.photoURL != null
+                          ? DecorationImage(
+                              image: NetworkImage(_currentUser!.photoURL!),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
+                    child: _currentUser?.photoURL == null
+                        ? Icon(
+                            Icons.person_rounded,
+                            color: Colors.white,
+                            size: _isLargeScreen ? 32 : 28.sp,
+                          )
+                        : null,
+                  ),
+                  SizedBox(width: _isLargeScreen ? 20 : 18.w),
+                  
+                  // User Info
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _currentUser?.displayName ?? 'Sign In',
+                          style: TextStyle(
+                            fontFamily: 'SF Pro Text',
+                            fontSize: _isLargeScreen ? 18 : 17.sp,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary(isDark),
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        SizedBox(height: 4.h),
+                        Text(
+                          _currentUser?.email ?? 'Access your cloud library',
+                          style: TextStyle(
+                            fontFamily: 'SF Pro Text',
+                            fontSize: _isLargeScreen ? 14 : 13.sp,
+                            color: AppTheme.textSecondary(isDark),
+                            letterSpacing: -0.1,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  
+                  if (_currentUser == null)
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 16,
+                      color: AppTheme.textTertiary(isDark),
+                    ),
+                ],
+              ),
             ),
-            Icon(Icons.arrow_forward_ios_rounded,
-                size: 14.sp, color: Colors.grey),
-          ],
+          ),
         ),
-      ),
+      ).animate(key: const ValueKey('profile_section_animation'), onPlay: (controller) => controller.forward())
+        .fadeIn(duration: 600.ms, delay: 300.ms)
+        .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
     );
   }
 
-  Widget _buildSection(BuildContext context, bool isDark,
-      {required String title, required List<Widget> children}) {
+  // Appearance Section
+  Widget _buildAppearanceSection(BuildContext context, bool isDark) {
+    return _buildSection(
+      context,
+      isDark,
+      title: 'Appearance',
+      delay: 400,
+      children: [
+        _buildThemeSelector(context, isDark),
+      ],
+    );
+  }
+
+  // Reading Experience Section
+  Widget _buildReadingSection(BuildContext context, bool isDark) {
+    return _buildSection(
+      context,
+      isDark,
+      title: 'Reading Experience',
+      delay: 500,
+      children: [
+        _buildTextSizeControl(context, isDark),
+        _buildSectionDivider(isDark),
+        _buildSwitchTile(
+          context,
+          isDark,
+          icon: Icons.visibility_outlined,
+          title: 'Keep Screen Awake',
+          description: 'Prevent display dimming while reading',
+          value: _keepScreenAwake,
+          onChanged: (v) => setState(() => _keepScreenAwake = v),
+        ),
+        _buildSectionDivider(isDark),
+        _buildSwitchTile(
+          context,
+          isDark,
+          icon: Icons.unfold_more_double_rounded,
+          title: 'Auto Scroll Lyrics',
+          description: 'Follow along with the music',
+          value: _autoScroll,
+          onChanged: (v) => setState(() => _autoScroll = v),
+        ),
+      ],
+    );
+  }
+
+  // Library Section
+  Widget _buildLibrarySection(BuildContext context, bool isDark) {
+    return _buildSection(
+      context,
+      isDark,
+      title: 'Library',
+      delay: 600,
+      children: [
+        _buildMenuTile(
+          context,
+          isDark,
+          icon: Icons.favorite_outline_rounded,
+          title: 'Favorites',
+          subtitle: 'Your saved hymns',
+          iconColor: AppTheme.accent(isDark),
+          onTap: () {},
+        ),
+        _buildSectionDivider(isDark),
+        _buildMenuTile(
+          context,
+          isDark,
+          icon: Icons.history_rounded,
+          title: 'Recently Viewed',
+          subtitle: 'Hymns you\'ve read',
+          iconColor: AppTheme.primary(isDark),
+          onTap: () {},
+        ),
+        if (_isAdmin) ...[
+          _buildSectionDivider(isDark),
+          _buildMenuTile(
+            context,
+            isDark,
+            icon: Icons.shield_outlined,
+            title: 'Admin Panel',
+            subtitle: 'System controls & management',
+            iconColor: Colors.amber.shade700,
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AdminPanelScreen()),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Account Section
+  Widget _buildAccountSection(BuildContext context, bool isDark) {
+    return _buildSection(
+      context,
+      isDark,
+      title: 'Account',
+      delay: 700,
+      children: [
+        _buildMenuTile(
+          context,
+          isDark,
+          icon: Icons.help_outline_rounded,
+          title: 'Support Center',
+          subtitle: 'Get help & contact us',
+          iconColor: AppTheme.primary(isDark),
+          onTap: () {},
+        ),
+        _buildSectionDivider(isDark),
+        _buildMenuTile(
+          context,
+          isDark,
+          icon: Icons.info_outline_rounded,
+          title: 'About App',
+          iconColor: AppTheme.textSecondary(isDark),
+          trailing: Text(
+            'v2.4.0',
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              fontSize: _isLargeScreen ? 14 : 13.sp,
+              color: AppTheme.textTertiary(isDark),
+            ),
+          ),
+          onTap: () {},
+        ),
+      ],
+    );
+  }
+
+  // Sign Out Section
+  Widget _buildSignOutSection(BuildContext context, bool isDark) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+        padding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 40 : 28.w,
+          vertical: _isLargeScreen ? 32 : 28.h,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              _handleSignOut();
+            },
+            borderRadius: BorderRadius.circular(_isLargeScreen ? 14 : 12.r),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                vertical: _isLargeScreen ? 18 : 16.h,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_isLargeScreen ? 14 : 12.r),
+                border: Border.all(
+                  color: AppTheme.error(isDark).withOpacity(0.3),
+                  width: 1.5,
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  'Sign Out',
+                  style: TextStyle(
+                    fontFamily: 'SF Pro Text',
+                    fontSize: _isLargeScreen ? 16 : 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.error(isDark),
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ).animate(key: const ValueKey('sign_out_section_animation'), onPlay: (controller) => controller.forward())
+        .fadeIn(duration: 600.ms, delay: 800.ms)
+        .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+    );
+  }
+
+  // Section Builder
+  Widget _buildSection(
+    BuildContext context,
+    bool isDark, {
+    required String title,
+    required List<Widget> children,
+    int delay = 0,
+  }) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 40 : 28.w,
+          vertical: _isLargeScreen ? 16 : 14.h,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.only(left: 8.w, bottom: 12.h),
+              padding: EdgeInsets.only(
+                left: _isLargeScreen ? 8 : 6.w,
+                bottom: _isLargeScreen ? 12 : 10.h,
+              ),
               child: Text(
-                title,
+                title.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 11.sp,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                  color: isDark ? Colors.white38 : Colors.black38,
+                  fontFamily: 'SF Pro Text',
+                  fontSize: _isLargeScreen ? 11 : 10.sp,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: AppTheme.textTertiary(isDark),
                 ),
               ),
             ),
             Container(
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1C1F26) : Colors.white,
-                borderRadius: BorderRadius.circular(24.r),
+                color: isDark ? const Color(0xFF1C1C1C) : Colors.white,
+                borderRadius: BorderRadius.circular(_isLargeScreen ? 18 : 16.r),
                 border: Border.all(
-                    color: isDark
-                        ? Colors.white10
-                        : Colors.black.withOpacity(0.05)),
+                  color: AppTheme.separator(isDark).withOpacity(0.4),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.2 : 0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                    spreadRadius: -2,
+                  ),
+                ],
               ),
               child: Column(children: children),
             ),
           ],
         ),
-      ),
+      ).animate(key: ValueKey('section_${title}_animation'), onPlay: (controller) => controller.forward())
+        .fadeIn(duration: 600.ms, delay: delay.ms)
+        .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
     );
   }
 
-  Widget _buildModernThemeSelector(BuildContext context, bool isDark) {
+  // Theme Selector
+  Widget _buildThemeSelector(BuildContext context, bool isDark) {
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, state) {
         return Padding(
-          padding: EdgeInsets.all(12.w),
+          padding: EdgeInsets.all(_isLargeScreen ? 16 : 14.w),
           child: Container(
-            padding: EdgeInsets.all(4.w),
+            padding: EdgeInsets.all(_isLargeScreen ? 6 : 5.w),
             decoration: BoxDecoration(
-              color: isDark ? Colors.black26 : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(16.r),
+              color: AppTheme.background(isDark),
+              borderRadius: BorderRadius.circular(_isLargeScreen ? 14 : 12.r),
             ),
             child: Row(
               children: [
                 _buildThemeButton(
-                    context,
-                    'System',
-                    Icons.brightness_auto,
-                    state.themeMode == ThemeMode.system,
-                    ThemeMode.system,
-                    isDark),
+                  context,
+                  'System',
+                  Icons.brightness_auto_rounded,
+                  state.themeMode == ThemeMode.system,
+                  ThemeMode.system,
+                  isDark,
+                ),
+                SizedBox(width: _isLargeScreen ? 6 : 5.w),
                 _buildThemeButton(
-                    context,
-                    'Light',
-                    Icons.light_mode,
-                    state.themeMode == ThemeMode.light,
-                    ThemeMode.light,
-                    isDark),
-                _buildThemeButton(context, 'Dark', Icons.dark_mode,
-                    state.themeMode == ThemeMode.dark, ThemeMode.dark, isDark),
+                  context,
+                  'Light',
+                  Icons.light_mode_outlined,
+                  state.themeMode == ThemeMode.light,
+                  ThemeMode.light,
+                  isDark,
+                ),
+                SizedBox(width: _isLargeScreen ? 6 : 5.w),
+                _buildThemeButton(
+                  context,
+                  'Dark',
+                  Icons.dark_mode_outlined,
+                  state.themeMode == ThemeMode.dark,
+                  ThemeMode.dark,
+                  isDark,
+                ),
               ],
             ),
           ),
@@ -367,108 +547,189 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildThemeButton(BuildContext context, String label, IconData icon,
-      bool isSelected, ThemeMode mode, bool isDark) {
+  Widget _buildThemeButton(
+    BuildContext context,
+    String label,
+    IconData icon,
+    bool isSelected,
+    ThemeMode mode,
+    bool isDark,
+  ) {
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.mediumImpact();
-          context.read<ThemeBloc>().add(SetThemeMode(mode));
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          padding: EdgeInsets.symmetric(vertical: 10.h),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? const Color(0xFF323842) : Colors.white)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12.r),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                        color: Colors.black.withOpacity(0.1), blurRadius: 4)
-                  ]
-                : null,
-          ),
-          child: Column(
-            children: [
-              Icon(icon,
-                  size: 18.sp,
-                  color: isSelected ? Colors.blueAccent : Colors.grey),
-              SizedBox(height: 4.h),
-              Text(label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            context.read<ThemeBloc>().add(SetThemeMode(mode));
+          },
+          borderRadius: BorderRadius.circular(_isLargeScreen ? 12 : 10.r),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            padding: EdgeInsets.symmetric(
+              vertical: _isLargeScreen ? 14 : 12.h,
+            ),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? (isDark ? const Color(0xFF2A2A2A) : Colors.white)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(_isLargeScreen ? 12 : 10.r),
+              border: isSelected
+                  ? Border.all(
+                      color: AppTheme.separator(isDark).withOpacity(0.3),
+                      width: 1,
+                    )
+                  : null,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: _isLargeScreen ? 20 : 18.sp,
+                  color: isSelected
+                      ? AppTheme.primary(isDark)
+                      : AppTheme.textSecondary(isDark).withOpacity(0.5),
+                ),
+                SizedBox(height: _isLargeScreen ? 6 : 5.h),
+                Text(
+                  label,
                   style: TextStyle(
-                      fontSize: 11.sp,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected
-                          ? (isDark ? Colors.white : Colors.black)
-                          : Colors.grey)),
-            ],
+                    fontFamily: 'SF Pro Text',
+                    fontSize: _isLargeScreen ? 12 : 11.sp,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected
+                        ? AppTheme.textPrimary(isDark)
+                        : AppTheme.textSecondary(isDark).withOpacity(0.5),
+                    letterSpacing: -0.1,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  // Text Size Control
   Widget _buildTextSizeControl(BuildContext context, bool isDark) {
     return Padding(
-      padding: EdgeInsets.all(20.w),
+      padding: EdgeInsets.all(_isLargeScreen ? 20 : 18.w),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Text Size',
-                  style:
-                      TextStyle(fontWeight: FontWeight.w600, fontSize: 15.sp)),
-              Text('${_textSize.toInt()} px',
-                  style: const TextStyle(
-                      color: Colors.blueAccent, fontWeight: FontWeight.bold)),
+              Text(
+                'Reading Text Size',
+                style: TextStyle(
+                  fontFamily: 'SF Pro Text',
+                  fontSize: _isLargeScreen ? 15 : 14.sp,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary(isDark),
+                  letterSpacing: -0.2,
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: _isLargeScreen ? 12 : 10.w,
+                  vertical: _isLargeScreen ? 6 : 5.h,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary(isDark).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${_textSize.toInt()} px',
+                  style: TextStyle(
+                    fontFamily: 'SF Pro Text',
+                    fontSize: _isLargeScreen ? 13 : 12.sp,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary(isDark),
+                  ),
+                ),
+              ),
             ],
           ),
+          SizedBox(height: _isLargeScreen ? 16 : 14.h),
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 2,
-              thumbShape: const RoundSliderThumbShape(),
-              activeTrackColor: Colors.blueAccent,
-              inactiveTrackColor: isDark ? Colors.white10 : Colors.black12,
-              thumbColor: Colors.white,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              activeTrackColor: AppTheme.primary(isDark),
+              inactiveTrackColor: AppTheme.separator(isDark).withOpacity(0.3),
+              thumbColor: AppTheme.primary(isDark),
+              overlayColor: AppTheme.primary(isDark).withOpacity(0.2),
             ),
             child: Slider(
               value: _textSize,
-              min: 12,
+              min: 14,
               max: 32,
-              onChanged: (v) => setState(() => _textSize = v),
+              divisions: 18,
+              onChanged: (v) {
+                HapticFeedback.selectionClick();
+                setState(() => _textSize = v);
+              },
             ),
-          )
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildCustomSwitchTile(BuildContext context, bool isDark,
-      {required IconData icon,
-      required String title,
-      required String description,
-      required bool value,
-      required ValueChanged<bool> onChanged}) {
+  // Switch Tile
+  Widget _buildSwitchTile(
+    BuildContext context,
+    bool isDark, {
+    required IconData icon,
+    required String title,
+    required String description,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
     return ListTile(
-      contentPadding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 4.h),
-      leading: Container(
-        padding: EdgeInsets.all(8.w),
-        decoration: BoxDecoration(
-            color: Colors.blueAccent.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(10.r)),
-        child: Icon(icon, color: Colors.blueAccent, size: 20.sp),
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: _isLargeScreen ? 20 : 18.w,
+        vertical: _isLargeScreen ? 8 : 6.h,
       ),
-      title: Text(title,
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15.sp)),
-      subtitle: Text(description,
-          style: TextStyle(fontSize: 12.sp, color: Colors.grey)),
+      leading: Container(
+        padding: EdgeInsets.all(_isLargeScreen ? 10 : 9.w),
+        decoration: BoxDecoration(
+          color: AppTheme.primary(isDark).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(_isLargeScreen ? 12 : 10.r),
+        ),
+        child: Icon(
+          icon,
+          color: AppTheme.primary(isDark),
+          size: _isLargeScreen ? 20 : 18.sp,
+        ),
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontFamily: 'SF Pro Text',
+          fontSize: _isLargeScreen ? 15 : 14.sp,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textPrimary(isDark),
+          letterSpacing: -0.2,
+        ),
+      ),
+      subtitle: Padding(
+        padding: EdgeInsets.only(top: 4.h),
+        child: Text(
+          description,
+          style: TextStyle(
+            fontFamily: 'SF Pro Text',
+            fontSize: _isLargeScreen ? 13 : 12.sp,
+            color: AppTheme.textSecondary(isDark),
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
       trailing: Switch.adaptive(
         value: value,
-        activeColor: Colors.blueAccent,
+        activeColor: AppTheme.primary(isDark),
         onChanged: (v) {
           HapticFeedback.lightImpact();
           onChanged(v);
@@ -477,101 +738,136 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildMenuTile(BuildContext context, bool isDark,
-      {required IconData icon,
-      required String title,
-      String? subtitle,
-      Color? color,
-      Widget? trailing,
-      required VoidCallback onTap}) {
+  // Menu Tile
+  Widget _buildMenuTile(
+    BuildContext context,
+    bool isDark, {
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required Color iconColor,
+    Widget? trailing,
+    required VoidCallback onTap,
+  }) {
     return ListTile(
       onTap: () {
-        HapticFeedback.selectionClick();
+        HapticFeedback.lightImpact();
         onTap();
       },
-      contentPadding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 2.h),
-      leading: Container(
-        padding: EdgeInsets.all(8.w),
-        decoration: BoxDecoration(
-            color: (color ?? Colors.grey).withOpacity(0.1),
-            borderRadius: BorderRadius.circular(10.r)),
-        child: Icon(icon,
-            color: color ?? (isDark ? Colors.white70 : Colors.black54),
-            size: 20.sp),
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: _isLargeScreen ? 20 : 18.w,
+        vertical: _isLargeScreen ? 8 : 6.h,
       ),
-      title: Text(title,
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15.sp)),
+      leading: Container(
+        padding: EdgeInsets.all(_isLargeScreen ? 10 : 9.w),
+        decoration: BoxDecoration(
+          color: iconColor.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(_isLargeScreen ? 12 : 10.r),
+        ),
+        child: Icon(
+          icon,
+          color: iconColor,
+          size: _isLargeScreen ? 20 : 18.sp,
+        ),
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontFamily: 'SF Pro Text',
+          fontSize: _isLargeScreen ? 15 : 14.sp,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textPrimary(isDark),
+          letterSpacing: -0.2,
+        ),
+      ),
       subtitle: subtitle != null
-          ? Text(subtitle,
-              style: TextStyle(fontSize: 12.sp, color: Colors.grey))
+          ? Padding(
+              padding: EdgeInsets.only(top: 4.h),
+              child: Text(
+                subtitle,
+                style: TextStyle(
+                  fontFamily: 'SF Pro Text',
+                  fontSize: _isLargeScreen ? 13 : 12.sp,
+                  color: AppTheme.textSecondary(isDark),
+                  letterSpacing: -0.1,
+                ),
+              ),
+            )
           : null,
       trailing: trailing ??
-          Icon(Icons.arrow_forward_ios_rounded,
-              size: 12.sp, color: Colors.grey.withOpacity(0.5)),
+          Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: _isLargeScreen ? 14 : 12.sp,
+            color: AppTheme.textTertiary(isDark),
+          ),
     );
   }
 
-  Widget _buildSignOutButton(BuildContext context, bool isDark) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.redAccent.withOpacity(0.3)),
-      ),
-      child: TextButton(
-        onPressed: _handleSignOut,
-        style:
-            TextButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 16.h)),
-        child: Text('Sign Out',
-            style: TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 16.sp)),
-      ),
-    );
-  }
-
-  Widget _buildDivider(bool isDark) {
+  // Section Divider
+  Widget _buildSectionDivider(bool isDark) {
     return Divider(
-        height: 1,
-        thickness: 0.5,
-        indent: 60.w,
-        endIndent: 20.w,
-        color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05));
+      height: 1,
+      thickness: 0.5,
+      indent: _isLargeScreen ? 68 : 64.w,
+      endIndent: _isLargeScreen ? 20 : 18.w,
+      color: AppTheme.separator(isDark).withOpacity(0.3),
+    );
   }
 
+  // Sign Out Handler
   Future<void> _handleSignOut() async {
-    // Logic remains the same, but you could apply a modern blurred background to the dialog
-    final confirm = await showGeneralDialog<bool>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: '',
-        pageBuilder: (_, __, ___) => const SizedBox(),
-        transitionBuilder: (ctx, anim1, anim2, child) {
-          return BackdropFilter(
-            filter: ImageFilter.blur(
-                sigmaX: 4 * anim1.value, sigmaY: 4 * anim1.value),
-            child: FadeTransition(
-              opacity: anim1,
-              child: AlertDialog(
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24.r)),
-                title: const Text('Sign Out'),
-                content:
-                    const Text('Are you sure you want to end your session?'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancel')),
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Sign Out',
-                          style: TextStyle(color: Colors.redAccent))),
-                ],
+    final confirm = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.6),
+      builder: (ctx) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: AlertDialog(
+          backgroundColor: AppTheme.surface(Theme.of(context).brightness == Brightness.dark),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_isLargeScreen ? 20 : 18.r),
+          ),
+          title: Text(
+            'Sign Out',
+            style: TextStyle(
+              fontFamily: 'Georgia',
+              fontSize: _isLargeScreen ? 22 : 20.sp,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          content: Text(
+            'Are you sure you want to end your session?',
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              fontSize: _isLargeScreen ? 15 : 14.sp,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(
+                  fontFamily: 'SF Pro Text',
+                  fontSize: _isLargeScreen ? 15 : 14.sp,
+                ),
               ),
             ),
-          );
-        });
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                'Sign Out',
+                style: TextStyle(
+                  fontFamily: 'SF Pro Text',
+                  fontSize: _isLargeScreen ? 15 : 14.sp,
+                  color: AppTheme.error(Theme.of(context).brightness == Brightness.dark),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
 
     if (confirm == true) {
       await _authService.signOut();

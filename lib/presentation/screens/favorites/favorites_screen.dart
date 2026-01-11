@@ -1,19 +1,19 @@
-// ✅ Migrated to new AppTheme system
+// 🎯 Premium Favorites Screen - Refined Editorial Design
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/responsive.dart';
 import '../../blocs/hymn_bloc/hymn_bloc.dart';
 import '../../blocs/hymn_bloc/hymn_event.dart';
 import '../../blocs/hymn_bloc/hymn_state.dart';
 import '../../widgets/song_card.dart';
-import '../home/home_screen.dart'; // For routeObserver
 import '../hymn_detail/hymn_detail_screen.dart';
 
 class FavoritesScreen extends StatefulWidget {
@@ -23,513 +23,339 @@ class FavoritesScreen extends StatefulWidget {
   State<FavoritesScreen> createState() => _FavoritesScreenState();
 }
 
-class _FavoritesScreenState extends State<FavoritesScreen> with RouteAware {
+class _FavoritesScreenState extends State<FavoritesScreen> with RouteAware, TickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final ScrollController _scrollController = ScrollController();
   String _sortBy = 'Recent';
   StreamSubscription<User?>? _authSubscription;
+  bool _isSearchFocused = false;
+
+  // Simplified responsive check
+  bool get _isLargeScreen => MediaQuery.of(context).size.width > 768;
 
   @override
   void initState() {
     super.initState();
     context.read<HymnBloc>().add(const WatchFavoriteHymns());
-    _authSubscription =
-        FirebaseAuth.instance.authStateChanges().listen((User? user) {
-      context.read<HymnBloc>().add(const WatchFavoriteHymns());
+    
+    _authSubscription = FirebaseAuth.instance.authStateChanges().listen((User? user) {
+      if (mounted) context.read<HymnBloc>().add(const WatchFavoriteHymns());
+    });
+    
+    _searchFocusNode.addListener(() {
+      setState(() => _isSearchFocused = _searchFocusNode.hasFocus);
     });
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (route is PageRoute) {
-      routeObserver.subscribe(this, route);
-    }
-  }
-
-  @override
-  void didPopNext() {}
-
-  @override
-  void didPush() {}
-
-  @override
   void dispose() {
     _authSubscription?.cancel();
-    routeObserver.unsubscribe(this);
     _searchController.dispose();
+    _searchFocusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColor = AppTheme.background(isDark);
 
     return Scaffold(
-      backgroundColor: AppTheme.background(isDark),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppTheme.background(isDark),
-              AppTheme.background(isDark).withOpacity(0.95),
+      backgroundColor: backgroundColor,
+      body: Stack(
+        children: [
+          // 1. Subtle Ambient Background (Less noise than before)
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppTheme.surface(isDark).withOpacity(0.5),
+                    backgroundColor,
+                  ],
+                  stops: const [0, 0.3],
+                ),
+              ),
+            ),
+          ),
+
+          // 2. Content
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800), // Tighter constraint for readability
+              child: CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                slivers: [
+                  _buildHeader(context, isDark),
+                  _buildSearchBar(context, isDark),
+                  _buildSortSection(context, isDark),
+                  _buildFavoritesList(context, isDark),
+                  // Bottom padding for navigation dock
+                  SliverToBoxAdapter(child: SizedBox(height: 120.h)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, bool isDark) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          _isLargeScreen ? 0 : 24.w, // Align with content on large screens
+          _isLargeScreen ? 60 : 60.h,
+          _isLargeScreen ? 0 : 24.w,
+          24.h,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Collection',
+                  style: TextStyle(
+                    fontFamily: 'Georgia',
+                    fontSize: 34.sp,
+                    fontWeight: FontWeight.w400,
+                    color: AppTheme.textPrimary(isDark),
+                    letterSpacing: -0.5,
+                  ),
+                ).animate().fadeIn(duration: 600.ms).slideX(begin: -0.05, end: 0),
+                
+                SizedBox(height: 8.h),
+                
+                BlocBuilder<HymnBloc, HymnState>(
+                  builder: (context, state) {
+                    final count = (state is HymnLoaded) ? state.favoriteDisplayHymns.length : 0;
+                    return Text(
+                      '$count saved hymns',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro Text',
+                        fontSize: 15.sp,
+                        color: AppTheme.textSecondary(isDark),
+                      ),
+                    );
+                  },
+                ).animate().fadeIn(delay: 200.ms),
+              ],
+            ),
+            
+            // Replaced the heavy icon container with a simple, elegant icon
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Icon(
+                Icons.bookmark_added_outlined,
+                color: AppTheme.accent(isDark).withOpacity(0.8),
+                size: 28.sp,
+              ).animate().fadeIn(delay: 400.ms).scale(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(BuildContext context, bool isDark) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 0 : 24.w,
+          vertical: 16.h,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          decoration: BoxDecoration(
+            // Softer filled style (iOS style)
+            color: isDark ? const Color(0xFF1C1C1C) : const Color(0xFFF2F2F7),
+            borderRadius: BorderRadius.circular(12),
+            // Only show border/ring when focused
+            border: Border.all(
+              color: _isSearchFocused 
+                  ? AppTheme.primary(isDark).withOpacity(0.5) 
+                  : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+          child: TextField(
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              color: AppTheme.textPrimary(isDark),
+              fontSize: 16.sp,
+            ),
+            onChanged: (value) {
+              context.read<HymnBloc>().add(SearchHymns(value, source: HymnTab.favorites));
+            },
+            decoration: InputDecoration(
+              hintText: 'Search collection...',
+              hintStyle: TextStyle(
+                color: AppTheme.textSecondary(isDark).withOpacity(0.5),
+                fontSize: 16.sp,
+              ),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: _isSearchFocused ? AppTheme.primary(isDark) : AppTheme.textSecondary(isDark),
+                size: 20,
+              ),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: Icon(Icons.cancel, size: 18, color: AppTheme.textSecondary(isDark)),
+                      onPressed: () {
+                        _searchController.clear();
+                        context.read<HymnBloc>().add(const SearchHymns('', source: HymnTab.favorites));
+                      },
+                    )
+                  : null,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 14.h),
+            ),
+          ),
+        ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.1, end: 0),
+      ),
+    );
+  }
+
+  Widget _buildSortSection(BuildContext context, bool isDark) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: _isLargeScreen ? 0 : 24.w, 
+          vertical: 16.h
+        ),
+        child: SizedBox(
+          height: 36.h,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _buildSortChip(context, 'Recent', isDark),
+              SizedBox(width: 12.w),
+              _buildSortChip(context, 'A-Z', isDark),
+              SizedBox(width: 12.w),
+              _buildSortChip(context, 'Number', isDark),
             ],
           ),
         ),
-        child: SafeArea(
-          child: CustomScrollView(
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              // Header
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20.rw, 12.rh, 20.rw, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Favorites',
-                                style: TextStyle(
-                                  fontSize: 32.rf,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPrimary(isDark),
-                                  letterSpacing: -1,
-                                  height: 1.1,
-                                ),
-                              ),
-                              SizedBox(height: 4.rh),
-                              BlocBuilder<HymnBloc, HymnState>(
-                                builder: (context, state) {
-                                  if (state is HymnLoaded) {
-                                    return Text(
-                                      '${state.favoriteDisplayHymns.length} hymns',
-                                      style: TextStyle(
-                                        fontSize: 13.rf,
-                                        color: AppTheme.textSecondary(isDark),
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    );
-                                  }
-                                  return const SizedBox();
-                                },
-                              ),
-                            ],
-                          ),
-                          Container(
-                            width: 40.rw,
-                            height: 40.rw,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  AppTheme.accent(isDark).withOpacity(0.2),
-                                  AppTheme.accent(isDark).withOpacity(0.1),
-                                ],
-                              ),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppTheme.accent(isDark).withOpacity(0.3),
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.favorite_rounded,
-                              color: AppTheme.accent(isDark),
-                              size: 18.ri,
-                            ),
-                          ),
-                        ],
-                      ).animate().fadeIn(duration: 400.ms).slideX(
-                            begin: -0.1,
-                            end: 0,
-                            curve: Curves.easeOut,
-                          ),
-                      SizedBox(height: 20.rh),
+      ).animate().fadeIn(delay: 400.ms),
+    );
+  }
 
-                      // Search Bar
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppTheme.secondaryBg(isDark),
-                          borderRadius: BorderRadius.circular(14.rr),
-                          border: Border.all(
-                            color: AppTheme.separator(isDark),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: TextField(
-                          controller: _searchController,
-                          style: TextStyle(
-                            color: AppTheme.textPrimary(isDark),
-                            fontSize: 15.rf,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          onChanged: (value) {
-                            context.read<HymnBloc>().add(
-                                SearchHymns(value, source: HymnTab.favorites));
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Search favorites...',
-                            hintStyle: TextStyle(
-                              color: AppTheme.textTertiary(isDark),
-                              fontSize: 15.rf,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            prefixIcon: Padding(
-                              padding:
-                                  EdgeInsets.only(left: 14.rw, right: 10.rw),
-                              child: Icon(
-                                Icons.search_rounded,
-                                size: 20.ri,
-                                color: AppTheme.textSecondary(isDark),
-                              ),
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
-                              vertical: 14.rh,
-                            ),
-                          ),
-                        ),
-                      )
-                          .animate()
-                          .fadeIn(delay: 100.ms, duration: 400.ms)
-                          .slideY(begin: 0.2, end: 0, curve: Curves.easeOut),
+  Widget _buildSortChip(BuildContext context, String label, bool isDark) {
+    final isSelected = _sortBy == label;
 
-                      SizedBox(height: 16.rh),
-
-                      // Sort Options
-                      SizedBox(
-                        height: 38.rh,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          children: [
-                            _buildSortChip(context, 'Recent',
-                                Icons.access_time_rounded, isDark),
-                            SizedBox(width: 8.rw),
-                            _buildSortChip(context, 'A-Z',
-                                Icons.sort_by_alpha_rounded, isDark),
-                            SizedBox(width: 8.rw),
-                            _buildSortChip(context, 'Number',
-                                Icons.numbers_rounded, isDark),
-                          ],
-                        ),
-                      ).animate().fadeIn(delay: 200.ms, duration: 400.ms),
-
-                      SizedBox(height: 16.rh),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Favorites List
-              BlocBuilder<HymnBloc, HymnState>(
-                builder: (context, state) {
-                  if (state is HymnLoading) {
-                    return SliverFillRemaining(
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: AppTheme.accent(isDark),
-                          strokeWidth: 3,
-                        ),
-                      ),
-                    );
-                  }
-
-                  if (state is HymnError) {
-                    return SliverFillRemaining(
-                      child: _buildErrorState(context, state.message, isDark),
-                    );
-                  }
-
-                  if (state is HymnLoaded) {
-                    final favorites = state.favoriteDisplayHymns;
-
-                    if (favorites.isEmpty) {
-                      return SliverFillRemaining(
-                        child: _buildEmptyState(context, isDark),
-                      );
-                    }
-
-                    return SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: 20.rw),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final hymn = favorites[index];
-                            return Padding(
-                              padding: EdgeInsets.only(bottom: 10.rh),
-                              child: SongCard(
-                                hymn: hymn,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          HymnDetailScreen(hymn: hymn),
-                                    ),
-                                  );
-                                },
-                                onFavoriteTap: () {
-                                  final newFavState = !hymn.isFavorite;
-                                  context.read<HymnBloc>().add(
-                                        ToggleFavorite(
-                                          hymnId: hymn.id,
-                                          isFavorite: newFavState,
-                                        ),
-                                      );
-                                },
-                              )
-                                  .animate()
-                                  .fadeIn(
-                                    delay: (50 * index).ms,
-                                    duration: 400.ms,
-                                    curve: Curves.easeOut,
-                                  )
-                                  .slideY(
-                                    begin: 0.1,
-                                    end: 0,
-                                    delay: (50 * index).ms,
-                                    duration: 400.ms,
-                                    curve: Curves.easeOut,
-                                  ),
-                            );
-                          },
-                          childCount: favorites.length,
-                        ),
-                      ),
-                    );
-                  }
-
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                },
-              ),
-
-              SliverToBoxAdapter(child: SizedBox(height: 80.rh)),
-            ],
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _sortBy = label);
+        },
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          decoration: BoxDecoration(
+            // Subtle fill instead of border for a cleaner look
+            color: isSelected
+                ? AppTheme.primary(isDark)
+                : AppTheme.surface(isDark).withOpacity(isDark ? 0.1 : 1.0), // solid or subtle
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark && !isSelected 
+                  ? Colors.white10 
+                  : Colors.transparent, // Minimal border only in dark mode
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'SF Pro Text',
+              fontSize: 13.sp,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected 
+                  ? (isDark ? Colors.black : Colors.white) // High contrast text on active
+                  : AppTheme.textSecondary(isDark),
+            ),
           ),
         ),
       ),
     );
   }
 
+  Widget _buildFavoritesList(BuildContext context, bool isDark) {
+    return BlocBuilder<HymnBloc, HymnState>(
+      builder: (context, state) {
+        if (state is HymnLoaded) {
+          final favorites = state.favoriteDisplayHymns;
+          if (favorites.isEmpty) return SliverFillRemaining(child: _buildEmptyState(context, isDark));
+
+          return SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: _isLargeScreen ? 0 : 24.w),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final hymn = favorites[index];
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: SongCard(
+                      hymn: hymn,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => HymnDetailScreen(hymn: hymn)),
+                        );
+                      },
+                      onFavoriteTap: () {
+                        context.read<HymnBloc>().add(
+                          ToggleFavorite(hymnId: hymn.id, isFavorite: !hymn.isFavorite)
+                        );
+                      },
+                    ),
+                  ).animate().fadeIn(delay: (30 * index).ms).slideY(begin: 0.1, end: 0);
+                },
+                childCount: favorites.length,
+              ),
+            ),
+          );
+        }
+        return const SliverToBoxAdapter(child: SizedBox.shrink());
+      },
+    );
+  }
+
+  // Simplified Elegant Empty State
   Widget _buildEmptyState(BuildContext context, bool isDark) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Animated Heart
-          Container(
-            width: 120.w,
-            height: 120.w,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppTheme.accent(isDark).withOpacity(0.2),
-                  AppTheme.accent(isDark).withOpacity(0.05),
-                ],
-              ),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.favorite_border_rounded,
-              size: 60.sp,
-              color: AppTheme.accent(isDark).withOpacity(0.7),
-            ),
-          )
-              .animate(onPlay: (controller) => controller.repeat())
-              .scale(
-                duration: 2000.ms,
-                begin: const Offset(1, 1),
-                end: const Offset(1.1, 1.1),
-                curve: Curves.easeInOut,
-              )
-              .then()
-              .scale(
-                duration: 2000.ms,
-                begin: const Offset(1.1, 1.1),
-                end: const Offset(1, 1),
-                curve: Curves.easeInOut,
-              ),
-
-          SizedBox(height: 32.h),
-
+          Icon(
+            Icons.bookmark_outline_rounded,
+            size: 48.sp,
+            color: AppTheme.textTertiary(isDark),
+          ),
+          SizedBox(height: 16.h),
           Text(
-            'No favorites yet',
+            'Your Collection is Empty',
             style: TextStyle(
-              fontSize: 24.sp,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary(isDark),
-              letterSpacing: -0.5,
-            ),
-          ),
-
-          SizedBox(height: 12.h),
-
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 60.w),
-            child: Text(
-              'Tap the heart icon on any hymn to save it here for quick access',
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: AppTheme.textSecondary(isDark),
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-
-          SizedBox(height: 32.h),
-
-          // Explore Button
-          GestureDetector(
-            onTap: () {
-              // Navigate to home (handled by navigation controller usually, but here we can just pop if pushed or switch tab)
-            },
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 32.w, vertical: 16.h),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    AppTheme.primary(isDark),
-                    AppTheme.primary(isDark).withOpacity(0.8),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(16.r),
-                boxShadow: AppTheme.primaryGlow(isDark, 0.3),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.explore_rounded,
-                    color: Colors.white,
-                    size: 20.sp,
-                  ),
-                  SizedBox(width: 8.w),
-                  Text(
-                    'Explore Hymns',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ).animate().scale(delay: 400.ms, duration: 400.ms),
-        ],
-      ).animate().fadeIn(duration: 600.ms),
-    );
-  }
-
-  Widget _buildErrorState(BuildContext context, String message, bool isDark) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80.w,
-            height: 80.w,
-            decoration: BoxDecoration(
-              color: AppTheme.error(isDark).withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.error_outline_rounded,
-              size: 40.sp,
-              color: AppTheme.error(isDark),
-            ),
-          ),
-          SizedBox(height: 20.h),
-          Text(
-            'Unable to load favorites',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textPrimary(isDark),
-            ),
-          ),
-          SizedBox(height: 8.h),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 40.w),
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: AppTheme.textSecondary(isDark),
-              ),
-              textAlign: TextAlign.center,
+              fontFamily: 'Georgia',
+              fontSize: 20.sp,
+              color: AppTheme.textSecondary(isDark),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSortChip(
-      BuildContext context, String label, IconData icon, bool isDark) {
-    final isSelected = _sortBy == label;
-
-    return GestureDetector(
-      onTap: () => setState(() => _sortBy = label),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: EdgeInsets.symmetric(horizontal: 16.rw, vertical: 8.rh),
-        decoration: BoxDecoration(
-          gradient: isSelected
-              ? LinearGradient(
-                  colors: [
-                    AppTheme.accent(isDark),
-                    AppTheme.accent(isDark).withOpacity(0.8),
-                  ],
-                )
-              : null,
-          color: isSelected ? null : AppTheme.secondaryBg(isDark),
-          borderRadius: BorderRadius.circular(10.rr),
-          border: Border.all(
-            color: isSelected ? Colors.transparent : AppTheme.separator(isDark),
-            width: 0.5,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppTheme.accent(isDark).withOpacity(0.3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 15.ri,
-              color: isSelected ? Colors.white : AppTheme.textSecondary(isDark),
-            ),
-            SizedBox(width: 6.rw),
-            Text(
-              label,
-              style: TextStyle(
-                color:
-                    isSelected ? Colors.white : AppTheme.textSecondary(isDark),
-                fontSize: 13.rf,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                letterSpacing: 0.1,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

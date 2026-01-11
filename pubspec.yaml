@@ -36,6 +36,7 @@ dependencies:
   url_launcher: ^6.2.2
   intl: ^0.18.1
   google_sign_in: ^6.2.1
+  google_sign_in_android: ^6.2.1
 
 dev_dependencies:
   flutter_test:
