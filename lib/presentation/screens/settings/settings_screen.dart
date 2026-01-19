@@ -66,6 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor:
           isDark ? const Color(0xFF0F1115) : const Color(0xFFF8F9FA),
       body: CustomScrollView(
+        key: const Key('settings_scroll_view'),
         physics: const BouncingScrollPhysics(),
         slivers: [
           _buildAppBar(context, isDark),

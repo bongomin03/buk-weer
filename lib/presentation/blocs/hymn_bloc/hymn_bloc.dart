@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../data/services/sync_manager.dart';
 import '../../../domain/entities/hymn.dart';
 import '../../../domain/repositories/hymn_repository.dart';
 import 'hymn_event.dart';
 import 'hymn_state.dart';
 
 class HymnBloc extends Bloc<HymnEvent, HymnState> {
-  HymnBloc(this._repository) : super(const HymnInitial()) {
+  HymnBloc(this._repository, {SyncManager? syncManager})
+      : _syncManager = syncManager ?? SyncManager(),
+        super(const HymnInitial()) {
     on<FetchHymns>(_onFetchHymns);
     on<FetchFavoriteHymns>(_onFetchFavoriteHymns);
     on<SearchHymns>(_onSearchHymns);
@@ -21,11 +24,28 @@ class HymnBloc extends Bloc<HymnEvent, HymnState> {
     on<AddHymn>(_onAddHymn);
     on<UpdateHymn>(_onUpdateHymn);
     on<DeleteHymn>(_onDeleteHymn);
+
+    // Sync event handlers
+    on<SyncStatusChanged>(_onSyncStatusChanged);
+    on<PendingCountChanged>(_onPendingCountChanged);
+
+    // Listen to sync status changes
+    _syncStatusSubscription = _syncManager.syncStatusStream.listen((status) {
+      add(SyncStatusChanged(status));
+    });
+
+    // Listen to pending operations count changes
+    _pendingCountSubscription = _syncManager.pendingCountStream.listen((count) {
+      add(PendingCountChanged(count));
+    });
   }
 
   final HymnRepository _repository;
+  final SyncManager _syncManager;
   StreamSubscription<List<Hymn>>? _hymnsSubscription;
   StreamSubscription<List<Hymn>>? _favoritesSubscription;
+  StreamSubscription<SyncStatus>? _syncStatusSubscription;
+  StreamSubscription<int>? _pendingCountSubscription;
 
   // ========== READ OPERATIONS ==========
 
@@ -527,10 +547,34 @@ class HymnBloc extends Bloc<HymnEvent, HymnState> {
     }
   }
 
+  // ========== SYNC EVENT HANDLERS ==========
+
+  void _onSyncStatusChanged(
+    SyncStatusChanged event,
+    Emitter<HymnState> emit,
+  ) {
+    if (state is HymnLoaded) {
+      final currentState = state as HymnLoaded;
+      emit(currentState.copyWith(syncStatus: event.status));
+    }
+  }
+
+  void _onPendingCountChanged(
+    PendingCountChanged event,
+    Emitter<HymnState> emit,
+  ) {
+    if (state is HymnLoaded) {
+      final currentState = state as HymnLoaded;
+      emit(currentState.copyWith(pendingOperationsCount: event.count));
+    }
+  }
+
   @override
   Future<void> close() {
     _hymnsSubscription?.cancel();
     _favoritesSubscription?.cancel();
+    _syncStatusSubscription?.cancel();
+    _pendingCountSubscription?.cancel();
     return super.close();
   }
 }

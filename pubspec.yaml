@@ -36,13 +36,21 @@ dependencies:
   url_launcher: ^6.2.2
   intl: ^0.18.1
   google_sign_in: ^6.2.1
+  flutter_svg: ^2.2.3
+  connectivity_plus: ^6.0.5
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  uuid: ^4.5.1
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.1
   bloc_test: ^9.1.5
   mocktail: ^1.0.1
+  benchmark_harness: ^2.2.2
 
 flutter:
   uses-material-design: true
@@ -50,6 +58,8 @@ flutter:
   assets:
     - assets/images/google-icon.svg
     - assets/images/google_logo.png
+    - assets/images/sda-logo.jpg
+    - assets/images/sda.svg
   
   # fonts:
   #   - family: Orbitron

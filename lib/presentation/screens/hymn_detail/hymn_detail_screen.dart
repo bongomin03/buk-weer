@@ -87,6 +87,7 @@ class _HymnDetailScreenState extends State<HymnDetailScreen> {
           ),
 
           CustomScrollView(
+            key: const Key('hymn_detail_scroll_view'),
             controller: _scrollController,
             physics: const BouncingScrollPhysics(),
             slivers: [
@@ -909,6 +910,24 @@ class _HymnDetailScreenState extends State<HymnDetailScreen> {
   }
 
   void _showShareSheet(BuildContext context) {
-    Share.share('Check out ${widget.hymn.title} — Hymn #${widget.hymn.number}');
+    final StringBuffer shareText = StringBuffer()
+      ..writeln('${widget.hymn.number} - ${widget.hymn.title}');
+
+    if (widget.hymn.subtitle?.isNotEmpty == true) {
+      shareText.writeln('\nSubtitle: ${widget.hymn.subtitle}');
+    }
+    if (widget.hymn.author.isNotEmpty == true) {
+      shareText.writeln('\nAuthor: ${widget.hymn.author}');
+    }
+
+    for (int i = 0; i < widget.hymn.lyrics.length; i++) {
+      shareText.writeln('\nVerse ${i + 1}:\n${widget.hymn.lyrics[i]}');
+    }
+    if (widget.hymn.chorus?.isNotEmpty == true) {
+      shareText.writeln('\nChorus:\n${widget.hymn.chorus}');
+    }
+
+    final shareContent = shareText.toString();
+    Share.share(shareContent);
   }
 }

@@ -53,6 +53,24 @@ class HymnModel extends Hymn {
     );
   }
 
+  // Convert Map to HymnModel (for syncing queued operations)
+  factory HymnModel.fromMap(Map<String, dynamic> data) {
+    return HymnModel(
+      id: data['id'] as String? ?? '',
+      number: data['number'] as int? ?? 0,
+      title: data['title'] as String? ?? '',
+      author: data['author'] as String? ?? '',
+      category: data['category'] as String? ?? '',
+      lyrics: (data['lyrics'] as List<dynamic>?)?.cast<String>() ?? [],
+      subtitle: data['subtitle'] as String?,
+      key: data['key'] as String?,
+      timeSignature: data['timeSignature'] as String?,
+      chorus: data['chorus'] as String?,
+      sdaRef: data['sdaRef'] as String?,
+      isFavorite: data['isFavorite'] as bool? ?? false,
+    );
+  }
+
   // Convert HymnModel to Firestore Map
   Map<String, dynamic> toFirestore() {
     return {

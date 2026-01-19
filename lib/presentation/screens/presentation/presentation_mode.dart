@@ -115,6 +115,7 @@ class _PresentationModeScreenState extends State<PresentationModeScreen> {
 
             // 2. Content
             PageView.builder(
+              key: const Key('presentation_page_view'),
               controller: _pageController,
               physics: const BouncingScrollPhysics(),
               itemCount: _slides.length,

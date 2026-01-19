@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../data/services/sync_manager.dart';
 import '../../../domain/entities/hymn.dart';
 
 abstract class HymnEvent extends Equatable {
@@ -108,4 +109,22 @@ class FavoritesUpdated extends HymnEvent {
 
   @override
   List<Object?> get props => [favorites];
+}
+
+// ========== SYNC EVENTS ==========
+
+class SyncStatusChanged extends HymnEvent {
+  const SyncStatusChanged(this.status);
+  final SyncStatus status;
+
+  @override
+  List<Object?> get props => [status];
+}
+
+class PendingCountChanged extends HymnEvent {
+  const PendingCountChanged(this.count);
+  final int count;
+
+  @override
+  List<Object?> get props => [count];
 }

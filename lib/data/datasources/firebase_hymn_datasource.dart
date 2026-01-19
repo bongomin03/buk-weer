@@ -1,16 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/hymn_model.dart';
+import '../models/pending_operation.dart';
+import '../services/sync_manager.dart';
 
 class FirebaseHymnDataSource {
   FirebaseHymnDataSource({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
+    SyncManager? syncManager,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+        _auth = auth ?? FirebaseAuth.instance,
+        _syncManager = syncManager ?? SyncManager();
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final SyncManager _syncManager;
 
   CollectionReference get _hymnsCollection => _firestore.collection('hymns');
 
@@ -144,59 +149,125 @@ class FirebaseHymnDataSource {
 
   // ========== WRITE OPERATIONS (NEW) ==========
 
-  /// Add a new hymn to Firestore
+  /// Add a new hymn to Firestore (with offline queue support)
   Future<String> addHymn(HymnModel hymn) async {
-    try {
-      // Check if hymn number already exists
-      final existing = await getHymnByNumber(hymn.number);
-      if (existing != null) {
-        throw Exception('Hymn number ${hymn.number} already exists');
+    // Check if we're online
+    final isOnline = await _syncManager.isOnline();
+
+    if (isOnline) {
+      // Try to add immediately if online
+      try {
+        // Check if hymn number already exists
+        final existing = await getHymnByNumber(hymn.number);
+        if (existing != null) {
+          throw Exception('Hymn number ${hymn.number} already exists');
+        }
+
+        final docRef = await _hymnsCollection.add(hymn.toFirestore());
+        return docRef.id;
+      } catch (e) {
+        // If online operation fails, queue it
+        return await _queueAddHymn(hymn);
       }
-
-      final docRef = await _hymnsCollection.add(hymn.toFirestore());
-      return docRef.id;
-    } catch (e) {
-      throw Exception('Failed to add hymn: $e');
+    } else {
+      // Queue for later if offline
+      return await _queueAddHymn(hymn);
     }
   }
 
-  /// Update an existing hymn
+  Future<String> _queueAddHymn(HymnModel hymn) async {
+    return await _syncManager.queueOperation(
+      type: OperationType.addHymn,
+      data: {
+        'hymn': hymn.toFirestore(),
+      },
+    );
+  }
+
+  /// Update an existing hymn (with offline queue support)
   Future<void> updateHymn(String hymnId, HymnModel hymn) async {
-    try {
-      await _hymnsCollection.doc(hymnId).update(hymn.toFirestore());
-    } catch (e) {
-      throw Exception('Failed to update hymn: $e');
+    final isOnline = await _syncManager.isOnline();
+
+    if (isOnline) {
+      try {
+        await _hymnsCollection.doc(hymnId).update(hymn.toFirestore());
+      } catch (e) {
+        await _queueUpdateHymn(hymnId, hymn);
+      }
+    } else {
+      await _queueUpdateHymn(hymnId, hymn);
     }
   }
 
-  /// Delete a hymn
+  Future<void> _queueUpdateHymn(String hymnId, HymnModel hymn) async {
+    await _syncManager.queueOperation(
+      type: OperationType.updateHymn,
+      data: {
+        'hymnId': hymnId,
+        'hymn': hymn.toFirestore(),
+      },
+    );
+  }
+
+  /// Delete a hymn (with offline queue support)
   Future<void> deleteHymn(String hymnId) async {
-    try {
-      await _hymnsCollection.doc(hymnId).delete();
-    } catch (e) {
-      throw Exception('Failed to delete hymn: $e');
+    final isOnline = await _syncManager.isOnline();
+
+    if (isOnline) {
+      try {
+        await _hymnsCollection.doc(hymnId).delete();
+      } catch (e) {
+        await _queueDeleteHymn(hymnId);
+      }
+    } else {
+      await _queueDeleteHymn(hymnId);
     }
+  }
+
+  Future<void> _queueDeleteHymn(String hymnId) async {
+    await _syncManager.queueOperation(
+      type: OperationType.deleteHymn,
+      data: {
+        'hymnId': hymnId,
+      },
+    );
   }
 
   // ========== FAVORITE OPERATIONS (EXISTING) ==========
 
   Future<void> toggleFavorite(String hymnId, bool isFavorite) async {
-    try {
-      final favCollection = _userFavoritesCollection;
-      if (favCollection == null) {
-        throw Exception('User must be logged in to save favorites');
-      }
-
-      if (isFavorite) {
-        await favCollection.doc(hymnId).set({
-          'addedAt': FieldValue.serverTimestamp(),
-        });
-      } else {
-        await favCollection.doc(hymnId).delete();
-      }
-    } catch (e) {
-      throw Exception('Failed to toggle favorite: $e');
+    final favCollection = _userFavoritesCollection;
+    if (favCollection == null) {
+      throw Exception('User must be logged in to save favorites');
     }
+
+    final isOnline = await _syncManager.isOnline();
+
+    if (isOnline) {
+      try {
+        if (isFavorite) {
+          await favCollection.doc(hymnId).set({
+            'addedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          await favCollection.doc(hymnId).delete();
+        }
+      } catch (e) {
+        await _queueToggleFavorite(hymnId, isFavorite);
+      }
+    } else {
+      await _queueToggleFavorite(hymnId, isFavorite);
+    }
+  }
+
+  Future<void> _queueToggleFavorite(String hymnId, bool isFavorite) async {
+    await _syncManager.queueOperation(
+      type: OperationType.toggleFavorite,
+      data: {
+        'hymnId': hymnId,
+        'isFavorite': isFavorite,
+      },
+    );
   }
 
   // ========== STREAM OPERATIONS (EXISTING) ==========
@@ -229,6 +300,45 @@ class FirebaseHymnDataSource {
           .map((doc) => HymnModel.fromFirestore(doc).copyWith(isFavorite: true))
           .toList();
     });
+  }
+
+  // ========== SYNC OPERATION EXECUTOR ==========
+
+  /// Execute a pending operation (called by SyncManager)
+  Future<void> executePendingOperation(PendingOperation operation) async {
+    switch (operation.type) {
+      case OperationType.addHymn:
+        final hymnData = operation.data['hymn'] as Map<String, dynamic>;
+        await _hymnsCollection.add(hymnData);
+        break;
+
+      case OperationType.updateHymn:
+        final hymnId = operation.data['hymnId'] as String;
+        final hymnData = operation.data['hymn'] as Map<String, dynamic>;
+        await _hymnsCollection.doc(hymnId).update(hymnData);
+        break;
+
+      case OperationType.deleteHymn:
+        final hymnId = operation.data['hymnId'] as String;
+        await _hymnsCollection.doc(hymnId).delete();
+        break;
+
+      case OperationType.toggleFavorite:
+        final hymnId = operation.data['hymnId'] as String;
+        final isFavorite = operation.data['isFavorite'] as bool;
+        final favCollection = _userFavoritesCollection;
+        if (favCollection == null) {
+          throw Exception('User must be logged in to save favorites');
+        }
+        if (isFavorite) {
+          await favCollection.doc(hymnId).set({
+            'addedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          await favCollection.doc(hymnId).delete();
+        }
+        break;
+    }
   }
 
   // ========== UTILITY METHODS (NEW) ==========

@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../data/services/sync_manager.dart';
 import '../../../domain/entities/hymn.dart';
 
 abstract class HymnState extends Equatable {
@@ -28,6 +29,8 @@ class HymnLoaded extends HymnState {
     this.favoritesSearchQuery,
     this.homeSelectedCategory,
     this.favoritesSelectedCategory,
+    this.syncStatus = SyncStatus.idle,
+    this.pendingOperationsCount = 0,
   });
 
   final List<Hymn> hymns;
@@ -38,6 +41,8 @@ class HymnLoaded extends HymnState {
   final String? favoritesSearchQuery;
   final String? homeSelectedCategory;
   final String? favoritesSelectedCategory;
+  final SyncStatus syncStatus;
+  final int pendingOperationsCount;
 
   List<Hymn> get homeDisplayHymns {
     return filteredHymns.isEmpty &&
@@ -62,6 +67,8 @@ class HymnLoaded extends HymnState {
     String? favoritesSearchQuery,
     String? homeSelectedCategory,
     String? favoritesSelectedCategory,
+    SyncStatus? syncStatus,
+    int? pendingOperationsCount,
     bool clearHomeSearch = false,
     bool clearFavoritesSearch = false,
   }) {
@@ -82,6 +89,8 @@ class HymnLoaded extends HymnState {
       homeSelectedCategory: homeSelectedCategory ?? this.homeSelectedCategory,
       favoritesSelectedCategory:
           favoritesSelectedCategory ?? this.favoritesSelectedCategory,
+      syncStatus: syncStatus ?? this.syncStatus,
+      pendingOperationsCount: pendingOperationsCount ?? this.pendingOperationsCount,
     );
   }
 
@@ -95,6 +104,8 @@ class HymnLoaded extends HymnState {
         favoritesSearchQuery,
         homeSelectedCategory,
         favoritesSelectedCategory,
+        syncStatus,
+        pendingOperationsCount,
       ];
 }
 
